@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# label: WAN 2.2 T2V 14B
+# description: WAN 2.2 text-to-video example. Copy this file to wan22.sh to enable it.
+# download_gb: 35.6
+
+install_models() {
+  hf_download \
+    "Comfy-Org/Wan_2.2_ComfyUI_Repackaged" \
+    "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors" \
+    "$MODELS_DIR/diffusion_models" \
+    14293923632
+
+  hf_download \
+    "Comfy-Org/Wan_2.2_ComfyUI_Repackaged" \
+    "split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors" \
+    "$MODELS_DIR/diffusion_models" \
+    14293923632
+
+  hf_download \
+    "Comfy-Org/Wan_2.1_ComfyUI_repackaged" \
+    "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" \
+    "$MODELS_DIR/text_encoders" \
+    6735906897
+
+  hf_download \
+    "Comfy-Org/Wan_2.2_ComfyUI_Repackaged" \
+    "split_files/vae/wan_2.1_vae.safetensors" \
+    "$MODELS_DIR/vae" \
+    253815318
+}
