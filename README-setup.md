@@ -2,7 +2,7 @@
 
 ## 1. Add the template to Runpod (for me)
 
-1. Push the `gitrepo` folder to a **public** GitHub repository.
+1. Push the `gitrepo` folder to the **public** GitHub repository at <https://github.com/patricksheedy/test-runpod>.
 2. Open <https://console.runpod.io/user/templates> and click **New Template**.
 3. Set:
    - **Name:** `ComfyUI - Model Presets`
@@ -14,7 +14,7 @@
    - **TCP Ports:** `22`
 4. Add these **Environment Variables**:
    - `MODEL=minimax`
-   - `REPO_URL=https://github.com/YOUR_USER/YOUR_REPO.git`
+   - `REPO_URL=https://github.com/patricksheedy/test-runpod.git`
    - `REPO_REF=main`
 5. Set **Docker Entrypoint** to:
 

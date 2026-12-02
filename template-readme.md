@@ -29,4 +29,4 @@ Later boots skip completed downloads using a per-model stamp in `/workspace/runp
 
 Add a new script to the `models/` directory in the source repository, commit, and push. Then restart or deploy with the new `MODEL` value.
 
-Source: https://github.com/YOUR_USER/YOUR_REPO
+Source: https://github.com/patricksheedy/test-runpod

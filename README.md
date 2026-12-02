@@ -44,7 +44,7 @@ Create one template in the Runpod console with these settings:
 | Volume | 100 GB at `/workspace` |
 | Ports | `8188/http`, `8080/http`, `8888/http`, `22/tcp` |
 | Entrypoint | `/bin/bash -c` |
-| Environment | `MODEL=minimax`, `REPO_URL=<this repo>`, `REPO_REF=main` |
+| Environment | `MODEL=minimax`, `REPO_URL=https://github.com/patricksheedy/test-runpod.git`, `REPO_REF=main` |
 
 Start command:
 
