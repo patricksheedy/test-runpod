@@ -8,18 +8,23 @@ For the short version, see [`README-setup.md`](README-setup.md).
 
 ## How it works
 
-1. The Runpod template uses the official ComfyUI image.
+1. The Runpod template uses the Runpod PyTorch image.
 2. Its start command clones or pulls this repo into `/workspace/comfyui-runpod`.
 3. It runs `runpod.sh`.
-4. `runpod.sh` reads `MODEL`, stages ComfyUI, installs VideoHelperSuite, sources `models/$MODEL.sh`, downloads the models, and then starts ComfyUI with `/start.sh`.
+4. `runpod.sh` reads `MODEL`, starts the image's services (port proxy, SSH, JupyterLab), installs ComfyUI with `install-comfy.sh` on first boot, sources `models/$MODEL.sh`, downloads the models, and then starts ComfyUI with `/workspace/run.sh`.
 
-The repo and models live on the persistent `/workspace` volume. Later boots skip completed downloads.
+The repo, the ComfyUI install and the models live on the persistent `/workspace` volume. Later boots skip completed downloads.
+
+A pod stop/start gives you a fresh container. The Python packages that were installed globally are gone, so `runpod.sh` reinstalls them from the pip and uv caches on the volume before starting ComfyUI. Expect a minute or two.
 
 ## Repo layout
 
 ```text
 .
 ├── runpod.sh            # pod bootstrap + download helpers
+├── install-comfy.sh     # first-boot ComfyUI install (comfy-cli, no conda)
+├── config/
+│   └── rgthree_config.json
 ├── template-readme.md   # copy-paste README for the Runpod template
 ├── README-setup.md      # quick setup checklist
 ├── README.md
@@ -39,10 +44,10 @@ Create one template in the Runpod console with these settings:
 | Setting | Value |
 | --- | --- |
 | Name | `ComfyUI - Model Presets` |
-| Image | `runpod/comfyui:3.0.0-comfyuiv0.45.0-cuda12.8` |
+| Image | `runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404` |
 | Container disk | 100 GB |
 | Volume | 100 GB at `/workspace` |
-| Ports | `8188/http`, `8080/http`, `8888/http`, `22/tcp` |
+| Ports | `8188/http`, `8888/http`, `22/tcp` |
 | Entrypoint | `/bin/bash -c` |
 | Environment | `MODEL=minimax`, `REPO_URL=https://github.com/patricksheedy/test-runpod.git`, `REPO_REF=main` |
 
@@ -54,11 +59,7 @@ R=/workspace/comfyui-runpod; REF=${REPO_REF:-main}; if [ -d "$R/.git" ]; then gi
 
 The start command deliberately has no commas. `runpodctl` splits start commands on commas.
 
-For an RTX 5090 or B200, use the CUDA 13 image:
-
-```text
-runpod/comfyui:3.0.0-comfyuiv0.45.0-cuda13.0
-```
+The image ships PyTorch 2.15 with CUDA 13.2, so pick a host with a CUDA 13.2 capable driver (580 or newer). Any GPU that Runpod pairs with such a driver works, including RTX 5090 and B200.
 
 ## Deploying
 
@@ -78,7 +79,7 @@ If `MODEL` is empty, `change-me`, or unknown, the pod logs list the available mo
 
 ## First boot
 
-MiniMax H3 downloads about 54.4 GB:
+The first boot installs ComfyUI and its custom nodes into `/workspace/ComfyUI` (a few minutes), then downloads the models. MiniMax H3 downloads about 54.4 GB:
 
 | File | Directory | Size |
 | --- | --- | ---: |
@@ -89,9 +90,9 @@ MiniMax H3 downloads about 54.4 GB:
 | `sam3.1_multiplex_fp16.safetensors` | `checkpoints` | 1.75 GB |
 | `pika_h3_flex_ref2va_v1_bf16.safetensors` | `loras` | 1.96 GB |
 
-The ComfyUI port returns `502` until the download finishes. Expect 10–30 minutes depending on Hugging Face speed. Interrupted downloads resume from `.part` files.
+The ComfyUI port returns `502` until the install and download finish. Expect 10–30 minutes depending on Hugging Face speed. Interrupted downloads resume from `.part` files.
 
-Each model writes a stamp to `models/.presets/<model>.done`. Later boots skip that model if every file is still present.
+Each model writes a stamp to `/workspace/ComfyUI/models/.presets/<model>.done`. Later boots skip that model if every file is still present.
 
 To force a redownload, set `FORCE_DOWNLOAD=1` on the pod and restart.
 
@@ -153,11 +154,10 @@ install_models() {
 | Port | Service | Notes |
 | --- | --- | --- |
 | `8188` | ComfyUI | Main UI |
-| `8080` | FileBrowser | `admin` / `adminadmin12` by default |
-| `8888` | JupyterLab | Token from `JUPYTER_PASSWORD` or the pod logs |
-| `22` | SSH | `PUBLIC_KEY` or the password in the pod logs |
+| `8888` | JupyterLab | Starts only if `JUPYTER_PASSWORD` is set; that value is the login token |
+| `22` | SSH | Starts only if `PUBLIC_KEY` is set |
 
-Change `FILEBROWSER_PASSWORD` if the pod will be running for a while.
+There is no FileBrowser in this image. Upload source videos and character images with the upload button on the Load Video and Load Image nodes, or through JupyterLab (`/workspace/ComfyUI/input`).
 
 ## Troubleshooting
 
@@ -171,7 +171,7 @@ The script name does not exist in `models/`. The pod logs list the available nam
 
 ### ComfyUI returns 502
 
-Normal during first boot. Models are downloading. Check the logs for `[models] downloading`, `[models] done`, and `[models] Model installation complete`.
+Normal during first boot. ComfyUI is being installed and models are downloading. Check the logs for `[comfy]`, `[models] downloading`, `[models] done`, and `[models] Model installation complete`.
 
 ### A download failed
 
@@ -185,9 +185,13 @@ Lower the resolution or frame count, or use a GPU with more VRAM. The default Mi
 
 Use a 100 GB volume for MiniMax alone. If you add more model sets to the same volume, use 150–200 GB. Models are not deleted automatically when you switch `MODEL`.
 
-### VideoHelperSuite is missing
+### ComfyUI did not install
 
-Check the logs for `Installing ComfyUI-VideoHelperSuite`. You can also install it from ComfyUI Manager and restart.
+Check the pod logs for `[comfy]` lines. `install-comfy.sh` stops on the first error, and the pod exits so the failure is visible. Fix the cause and start the pod again; the install resumes from the pip and uv caches on the volume.
+
+### ComfyUI takes a while after a restart
+
+A pod stop/start gives you a fresh container. `runpod.sh` reinstalls the Python packages from the on-volume caches before it starts ComfyUI. The ComfyUI checkout, custom nodes and models are kept.
 
 ### The pod is using old model code
 
@@ -200,7 +204,7 @@ git pull
 
 ## Security
 
-The ComfyUI HTTP proxy URL is public. Stop or terminate the pod when you are done. Change `FILEBROWSER_PASSWORD` from the default if the pod will run for a while.
+The ComfyUI HTTP proxy URL is public. Stop or terminate the pod when you are done. The JupyterLab proxy URL is public too, so pick a strong `JUPYTER_PASSWORD`.
 
 ## License
 

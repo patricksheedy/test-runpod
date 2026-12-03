@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Pod bootstrap for the Runpod PyTorch image.
+#
+# 1. Start the image's services (/start.sh: port proxy, SSH, JupyterLab).
+# 2. Install ComfyUI into /workspace/ComfyUI on first boot (install-comfy.sh).
+# 3. Download the model set chosen by MODEL into /workspace/ComfyUI/models.
+# 4. Launch ComfyUI with /workspace/run.sh.
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COMFY_DIR="/workspace/runpod-slim/ComfyUI"
+WORKSPACE="/workspace"
+COMFY_DIR="$WORKSPACE/ComfyUI"
 MODELS_DIR="$COMFY_DIR/models"
 CUSTOM_NODES_DIR="$COMFY_DIR/custom_nodes"
 STAMP_DIR="$MODELS_DIR/.presets"
@@ -33,17 +41,9 @@ die() {
   exit 1
 }
 
-find_python() {
-  if command -v python3.12 >/dev/null 2>&1; then
-    printf 'python3.12\n'
-  elif command -v python3 >/dev/null 2>&1; then
-    printf 'python3\n'
-  else
-    return 1
-  fi
-}
-
-PYTHON="$(find_python)" || die "Python 3 was not found."
+# ComfyUI runs on the image's global Python (see install-comfy.sh).
+PYTHON="${PYTHON:-python3}"
+command -v "$PYTHON" >/dev/null 2>&1 || die "Python 3 was not found."
 
 model_ids() {
   if [ ! -d "$ROOT/models" ]; then
@@ -81,48 +81,28 @@ list_models() {
   done <<< "$ids"
 }
 
-stage_comfyui() {
-  if [ -d "$COMFY_DIR" ]; then
-    log "ComfyUI already present"
+ensure_comfyui() {
+  if command -v comfy >/dev/null 2>&1 && [ -f "$COMFY_DIR/main.py" ]; then
+    log "ComfyUI already installed at $COMFY_DIR"
     return 0
   fi
 
-  if [ ! -d /opt/comfyui-baked ]; then
-    die "/opt/comfyui-baked not found. Use the Runpod ComfyUI image."
+  log "Installing ComfyUI into $COMFY_DIR"
+  if ! bash "$ROOT/install-comfy.sh"; then
+    die "ComfyUI installation failed. See the log above."
   fi
-
-  log "Staging ComfyUI into $COMFY_DIR"
-  mkdir -p "$(dirname "$COMFY_DIR")"
-  mkdir -p "${COMFY_DIR}.incomplete"
-  rsync -a --delete /opt/comfyui-baked/ "${COMFY_DIR}.incomplete/"
-  mv "${COMFY_DIR}.incomplete" "$COMFY_DIR"
-  log "ComfyUI staged"
 }
 
-ensure_vhs() {
-  local vhs="$CUSTOM_NODES_DIR/ComfyUI-VideoHelperSuite"
-
-  mkdir -p "$CUSTOM_NODES_DIR"
-
-  if [ ! -d "$vhs" ]; then
-    log "Installing ComfyUI-VideoHelperSuite"
-    if ! git clone --depth 1 \
-      https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git \
-      "$vhs"; then
-      warn "Could not clone ComfyUI-VideoHelperSuite"
-      return 0
-    fi
+start_runpod_services() {
+  if [ ! -x /start.sh ]; then
+    die "/start.sh not found. This script must run in a Runpod image."
   fi
 
-  if ! "$PYTHON" -c 'import cv2' >/dev/null 2>&1; then
-    "$PYTHON" -m pip install --no-cache-dir opencv-python-headless || \
-      warn "Could not install opencv-python-headless"
-  fi
-
-  if ! "$PYTHON" -c 'import imageio_ffmpeg' >/dev/null 2>&1; then
-    "$PYTHON" -m pip install --no-cache-dir imageio-ffmpeg || \
-      warn "Could not install imageio-ffmpeg"
-  fi
+  # /start.sh starts nginx (the Runpod port proxy), SSH and JupyterLab and then
+  # sleeps forever. Run it in the background so those services are available
+  # while ComfyUI is installed and models download.
+  nohup /start.sh >"$WORKSPACE/.start-sh.log" 2>&1 < /dev/null &
+  log "Started Runpod services (log: $WORKSPACE/.start-sh.log)"
 }
 
 ensure_custom_node() {
@@ -335,8 +315,8 @@ main() {
   label="$(model_meta "$MODEL" label || true)"
   log "Selected model: ${label:-$MODEL} ($MODEL)"
 
-  stage_comfyui
-  ensure_vhs
+  start_runpod_services
+  ensure_comfyui
   mkdir -p "$MODELS_DIR" "$STAMP_DIR"
 
   local stamp
@@ -360,12 +340,12 @@ main() {
     log "Model installation complete"
   fi
 
-  if [ ! -x /start.sh ]; then
-    die "/start.sh not found. This script must run in the Runpod ComfyUI image."
+  if [ ! -f "$WORKSPACE/run.sh" ]; then
+    die "$WORKSPACE/run.sh not found. ComfyUI is not installed."
   fi
 
   log "Starting ComfyUI"
-  exec /start.sh
+  exec bash "$WORKSPACE/run.sh"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

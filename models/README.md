@@ -33,8 +33,7 @@ The `# label:`, `# description:`, and `# download_gb:` headers are optional but 
 `runpod.sh` handles:
 
 - `MODEL` selection
-- ComfyUI staging
-- VideoHelperSuite
+- ComfyUI installation on first boot (`install-comfy.sh`, which also installs the custom node set)
 - `.part` resume
 - per-model `.done` stamps
 - `FORCE_DOWNLOAD=1`

@@ -12,18 +12,19 @@ If `MODEL` is empty or unknown, the pod logs list the available models and the s
 
 ## First boot
 
-The first boot downloads the selected models before ComfyUI starts. The ComfyUI port will return `502` until the download finishes. Interrupted downloads resume automatically.
+The first boot installs ComfyUI into `/workspace/ComfyUI` and then downloads the selected models before ComfyUI starts. The ComfyUI port will return `502` until both finish. Interrupted downloads resume automatically.
 
-Later boots skip completed downloads using a per-model stamp in `/workspace/runpod-slim/ComfyUI/models/.presets/`.
+Later boots skip completed downloads using a per-model stamp in `/workspace/ComfyUI/models/.presets/`.
 
 ## Access
 
 | Port | Service | Notes |
 | --- | --- | --- |
 | `8188` | ComfyUI | Main UI |
-| `8080` | FileBrowser | `admin` / `adminadmin12` by default |
-| `8888` | JupyterLab | Token from `JUPYTER_PASSWORD` or the pod logs |
-| `22` | SSH | `PUBLIC_KEY` or the password in the pod logs |
+| `8888` | JupyterLab | Starts only if `JUPYTER_PASSWORD` is set; that value is the login token |
+| `22` | SSH | Starts only if `PUBLIC_KEY` is set |
+
+Upload source videos and character images with the upload button on the Load Video and Load Image nodes, or through JupyterLab (`/workspace/ComfyUI/input`).
 
 ## Adding model sets
 
